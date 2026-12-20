@@ -21,11 +21,72 @@ import {
 import { generateItinerary } from "@/src/services/routeEngine";
 import { geocodeNearby } from "@/src/services/geocode";
 import { resolveAutoCover } from "@/src/services/cover";
+import { googleMapsEnabled, googleTextSearch } from "@/src/lib/google-maps";
 
 export const dynamic = "force-dynamic";
 
 const PACE_VALUES = ["RELAXED", "BALANCED", "PACKED"] as const;
 const TRANSIT_VALUES = ["TRANSIT", "WALK", "TAXI"] as const;
+
+/** 模板克隆后的地点回填：并发数（Google Places 有 QPS 限制，3 路足够） */
+const PLACE_BACKFILL_CONCURRENCY = 3;
+
+/**
+ * 模板节点只有内置坐标，没有 Google Place ID。
+ * 这里用「节点名 + 城市」做带坐标偏置的文本检索，仅在命中位置与原坐标
+ * 相距 800m 内时写入 placeId，避免张冠李戴；任何失败都静默跳过。
+ */
+async function backfillPlaceIds(
+  tripId: string,
+  nodes: { name: string; lat: number; lng: number }[],
+  city: string,
+): Promise<void> {
+  if (!googleMapsEnabled() || nodes.length === 0) return;
+
+  const queue = [...nodes];
+  const matched: { name: string; lat: number; lng: number; placeId: string }[] =
+    [];
+
+  const worker = async () => {
+    for (;;) {
+      const node = queue.shift();
+      if (!node) return;
+      const hits = await googleTextSearch({
+        query: city ? `${node.name} ${city}` : node.name,
+        center: { lat: node.lat, lng: node.lng },
+        radius: 1500,
+        maxResults: 1,
+        languageCode: "zh-CN",
+      }).catch(() => []);
+      const hit = hits[0];
+      if (!hit) continue;
+      // 经纬度 0.008 / 0.01 约等于 800m，超出则认为不是同一地点
+      if (
+        Math.abs(hit.lat - node.lat) > 0.008 ||
+        Math.abs(hit.lng - node.lng) > 0.01
+      ) {
+        continue;
+      }
+      matched.push({ ...node, placeId: hit.placeId });
+    }
+  };
+
+  await Promise.all(
+    Array.from(
+      { length: Math.min(PLACE_BACKFILL_CONCURRENCY, nodes.length) },
+      worker,
+    ),
+  );
+
+  for (const item of matched) {
+    await prisma.tripNode
+      .updateMany({
+        where: { tripId, name: item.name, lat: item.lat, lng: item.lng },
+        data: { placeId: item.placeId },
+      })
+      .catch(() => undefined);
+  }
+}
 
 function badRequest(message: string) {
   return NextResponse.json({ error: message }, { status: 400 });
@@ -121,6 +182,13 @@ export async function POST(request: Request) {
 
     // 克隆后立即按 Route Engine 生成可编辑行程；失败也不影响副本本身
     await generateItinerary(trip.id).catch(() => undefined);
+
+    // 回填 Google Place ID：模板节点直接显示「真实坐标」，失败不影响克隆结果
+    await backfillPlaceIds(
+      trip.id,
+      template.nodes,
+      templateParts.city,
+    ).catch(() => undefined);
 
     return NextResponse.json({ trip: toDashboardTrip(trip) }, { status: 201 });
   }
