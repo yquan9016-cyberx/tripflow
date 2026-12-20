@@ -1,0 +1,170 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 222.2 84% 4.9%;
+    --card: 0 0% 100%;
+    --card-foreground: 222.2 84% 4.9%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222.2 84% 4.9%;
+    --primary: 222.2 47.4% 11.2%;
+    --primary-foreground: 210 40% 98%;
+    --secondary: 210 40% 96.1%;
+    --secondary-foreground: 222.2 47.4% 11.2%;
+    --muted: 210 40% 96.1%;
+    --muted-foreground: 215.4 16.3% 46.9%;
+    --accent: 210 40% 96.1%;
+    --accent-foreground: 222.2 47.4% 11.2%;
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 214.3 31.8% 91.4%;
+    --input: 214.3 31.8% 91.4%;
+    --ring: 222.2 84% 4.9%;
+    --radius: 0.75rem;
+  }
+
+  .dark {
+    --background: 222.2 84% 4.9%;
+    --foreground: 210 40% 98%;
+    --card: 222.2 84% 4.9%;
+    --card-foreground: 210 40% 98%;
+    --popover: 222.2 84% 4.9%;
+    --popover-foreground: 210 40% 98%;
+    --primary: 210 40% 98%;
+    --primary-foreground: 222.2 47.4% 11.2%;
+    --secondary: 217.2 32.6% 17.5%;
+    --secondary-foreground: 210 40% 98%;
+    --muted: 217.2 32.6% 17.5%;
+    --muted-foreground: 215 20.2% 65.1%;
+    --accent: 217.2 32.6% 17.5%;
+    --accent-foreground: 210 40% 98%;
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 217.2 32.6% 17.5%;
+    --input: 217.2 32.6% 17.5%;
+    --ring: 212.7 26.8% 83.9%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+    background-color: #fbfbfe;
+    font-family: var(--font-geist-sans), "PingFang SC", "Microsoft YaHei",
+      "Noto Sans KR", Arial, sans-serif;
+  }
+}
+
+/* 打印 / 导出 PDF：屏幕上隐藏打印版，打印时隐藏交互界面 */
+.print-only {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm 12mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+  }
+
+  .print-hide {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-doc {
+    color: #0f172a;
+    font-size: 10.5pt;
+    line-height: 1.55;
+  }
+  .print-doc .print-brand {
+    margin: 0;
+    font-size: 9pt;
+    font-weight: 600;
+    letter-spacing: 2.4pt;
+    color: #7c3aed;
+    text-transform: uppercase;
+  }
+  .print-doc h1 {
+    margin: 2pt 0 3pt;
+    font-size: 20pt;
+    font-weight: 700;
+    letter-spacing: -0.3pt;
+    color: #1e1b4b;
+  }
+  .print-doc .print-sub {
+    margin: 0;
+    font-size: 10pt;
+    color: #475569;
+  }
+  .print-doc .print-divider {
+    height: 0;
+    margin: 10pt 0;
+    border: 0;
+    border-top: 1pt solid #ddd6fe;
+  }
+  .print-doc section {
+    margin: 0 0 9pt;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .print-doc h2 {
+    margin: 0 0 4pt;
+    padding-bottom: 2.5pt;
+    border-bottom: 0.75pt dashed #ddd6fe;
+    font-size: 11.5pt;
+    font-weight: 700;
+    color: #4c1d95;
+  }
+  .print-doc .print-origin {
+    margin: 0 0 3pt;
+    font-size: 9pt;
+    color: #b45309;
+  }
+  .print-doc ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .print-doc li {
+    display: flex;
+    align-items: baseline;
+    gap: 8pt;
+    padding: 2.4pt 0;
+    border-bottom: 0.4pt solid #f1f5f9;
+  }
+  .print-doc .print-time {
+    min-width: 76pt;
+    font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+    font-size: 9.5pt;
+    font-weight: 600;
+    color: #0f172a;
+  }
+  .print-doc .print-name {
+    flex: 1;
+    font-weight: 500;
+  }
+  .print-doc .print-meta {
+    font-size: 8.5pt;
+    color: #64748b;
+  }
+  .print-doc .print-foot {
+    margin-top: 12pt;
+    font-size: 8.5pt;
+    color: #94a3b8;
+    text-align: center;
+  }
+}
