@@ -1,0 +1,138 @@
+// TripFlow · Prisma Schema
+// 默认使用 SQLite 零配置启动；切换 PostgreSQL 时只需修改 datasource.provider 与 DATABASE_URL。
+// 注：所有日期时间以 UTC 存储，业务层按目的地时区解释（首尔为 UTC+9）。
+
+generator client {
+  provider = "prisma-client-js"
+  // 部署到 Vercel 等 Serverless 平台（PostgreSQL）时取消下一行注释：
+  // binaryTargets = ["native", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  // 本地零配置用 sqlite（file:./dev.db）；
+  // 部署 Vercel 时改为 "postgresql"，并把 DATABASE_URL 指向云端 PostgreSQL。
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Trip {
+  id                String   @id @default(uuid())
+  title             String
+  destination       String
+  centerLat         Float? // 目的地中心纬度（来自地理编码，用于地图初始定位）
+  centerLng         Float? // 目的地中心经度
+  startDate         DateTime
+  endDate           DateTime
+  pacePreference    String   @default("BALANCED") // RELAXED | BALANCED | PACKED
+  transitPreference String   @default("TRANSIT") // TRANSIT | WALK | TAXI
+  /// 旅程封面：自动匹配的地标实景图，或用户自定义的 URL / DataURL
+  coverImage        String?
+  /// 封面来源：AUTO（首个地标自动匹配）| LANDMARK（图库挑选）| UPLOAD（本地上传）| URL（外链）
+  coverSource       String?
+  /// 封面构图焦点（CSS object-position）：top / center / bottom 或 "50% 20%" 这类百分比
+  coverFocus        String?  @default("center")
+  /// 系统按目的地 / 核心地标自动匹配的基准封面（用户换成自定义封面后仍保留，用于一键恢复）
+  autoCoverImage    String?
+  /// 自动匹配封面的默认构图焦点
+  autoCoverFocus    String?  @default("center")
+  /// 用户是否手动锁定过标题；锁定后解析导入不再自动改写标题
+  titleLocked       Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  nodes          TripNode[]
+  itineraryItems ItineraryItem[]
+  dailyOrigins   DailyOrigin[]
+}
+
+/// 每日专属出发点：作为当天路线序列的 Sequence 0（出发点 → 第 1 站）
+model DailyOrigin {
+  id         String   @id @default(uuid())
+  tripId     String
+  dayIndex   Int // 从 1 开始
+  originName String
+  originType String // AIRPORT | HOTEL | CUSTOM
+  lat        Float
+  lng        Float
+  startTime  String // 首尔时间 HH:mm，如 14:00 / 09:30
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+
+  @@unique([tripId, dayIndex])
+  @@index([tripId])
+}
+
+model TripNode {
+  id                   String    @id @default(uuid())
+  tripId               String
+  name                 String
+  category             String // 6 类标准：ATTRACTION | RESTAURANT | SHOPPING | SHOW | HOTEL | TRANSPORT（DB 历史值 EVENT=SHOW / FLIGHT=TRANSPORT）
+  nodeType             String // FIXED_ANCHOR | ADJUSTABLE
+  address              String?
+  imageUrl             String? // 地点实景封面图（自动获取或手动填写）
+  lat                  Float
+  lng                  Float
+  fixedStartTime       DateTime?
+  fixedEndTime         DateTime?
+  estimatedDurationMin Int       @default(60)
+  openingHours         Json? // { "mon": ["10:00-22:00"], "tue": [] }
+  /// 节点所属城市：多城市行程用于地理编码上下文与城市归属展示
+  city                 String?
+  /// Google Place ID：来自地点搜索 / 附近搜索的真实地点标识（手动填写或兜底坐标为 null）
+  placeId              String?
+  /// 城市切换提示：跨城交通节点写明「城市切换：罗马 → 米兰」
+  transitionNote       String?
+  /// 节点角色：HOTEL_CHECKIN（入住）/ HOTEL_CHECKOUT（退房寄存衔接），普通节点为空
+  role                 String?
+  bufferMin            Int       @default(15)
+  status               String    @default("PENDING") // PENDING | SCHEDULED | COMPLETED | SKIPPED
+  prevNodeConstraintId String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  trip               Trip           @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  prevNodeConstraint TripNode?      @relation("NodePrecedence", fields: [prevNodeConstraintId], references: [id], onDelete: SetNull)
+  nextNodeConstraints TripNode[]    @relation("NodePrecedence")
+  itineraryItems     ItineraryItem[]
+
+  @@index([tripId])
+  @@index([tripId, nodeType])
+  @@index([prevNodeConstraintId])
+}
+
+model ItineraryItem {
+  id                   String   @id @default(uuid())
+  tripId               String
+  nodeId               String
+  dayIndex             Int // 从 1 开始
+  sequenceOrder        Int
+  arrivalTime          DateTime
+  departureTime        DateTime
+  transitMode          String // TRANSIT | WALK | TAXI
+  transitDurationMin   Int
+  transitDistanceMeters Int
+  riskWarning          String? // 衔接缓冲 < 15 分钟时由 Route Engine 写入
+  aiExplanation        String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  trip Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  node TripNode @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+
+  @@unique([tripId, dayIndex, sequenceOrder])
+  @@index([tripId, dayIndex])
+  @@index([nodeId])
+}
+
+/// 外部地图 API 结果持久化缓存（地点搜索 7 天 / 路线导航 3 天）
+model ApiCache {
+  key       String   @id
+  value     String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([expiresAt])
+}
